@@ -1,0 +1,12 @@
+BASEURL="https://tenant.your_tapis_url.com"
+
+JWT="your_jwt"
+
+SYS="your_sys_name"
+
+APPID="your_app_id"
+
+ALLOC="your_allocation"
+
+QUEUE="your_queue"
+

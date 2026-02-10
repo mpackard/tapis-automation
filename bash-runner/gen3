@@ -1,0 +1,91 @@
+#!/bin/bash
+
+### pick a name for the job set
+if [ -z $1 ]
+then
+  echo boo. must provide job base name
+  exit 1
+fi
+ 
+### load config / common vars
+
+### create dir for job set
+DATESTAMP=$(date +%Y.%m.%d)
+JOBBASENAME="$1"
+JOBDIR="$JOBBASENAME-$DATESTAMP"
+
+mkdir -p $JOBDIR
+cp ../tapisvars $JOBDIR
+pushd $JOBDIR
+. tapisvars
+
+
+### create 3/10 jobs, 1 dir per job
+#for i in {0001..0010}
+for i in {0001..0003}
+do 
+
+mkdir -p $i
+
+### generate job jsons
+cat <<EOF > $i/job.json
+{
+ "name": "${JOBBASENAME}${i}",
+ "appId": "$APPID",
+ "appVersion": "10",
+ "execSystemLogicalQueue": "$QUEUE",
+ "parameterSet": {
+   "schedulerOptions": [ { "arg": "-A $ALLOC" } ]
+ }
+}
+EOF
+
+done
+
+### generate submit script (using heredoc to template)
+cat <<EOF > submitjobs
+#!/bin/bash
+
+. tapisvars
+
+for i in \$(ls -d */)
+do
+  curl -s -X POST -H "content-type: application/json" -H "X-Tapis-Token:\$JWT" $BASEURL/v3/jobs/submit -d @\$i/job.json > \$i/submitresponse.json
+done
+
+EOF
+chmod u+x submitjobs
+
+### generate checkjobs script (using heredoc to template)
+cat <<EOF > checkjobs
+#!/bin/bash
+
+. tapisvars
+
+for i in \$(ls -d */)
+do 
+  # get job id
+  JOBID=\$(cat \$i/submitresponse.json | jq -r .result.uuid)
+  curl -s -H "X-Tapis-Token:\$JWT" $BASEURL/v3/jobs/\${JOBID}/status | jq -r .result.status
+done
+
+EOF
+chmod u+x checkjobs
+
+### generate getoutput script (using heredoc to template)
+cat <<EOF > getoutput
+#!/bin/bash
+
+. tapisvars
+
+for i in \$(ls -d */)
+do 
+  # get job id
+  JOBID=\$(cat \$i/submitresponse.json | jq -r .result.uuid)
+  EXECSYSOUTDIR=\$(cat \$i/submitresponse.json | jq -r .result.execSystemOutputDir)
+  curl -s -H "X-Tapis-Token: \$JWT" -O $BASE_URL/v3/jobs/\${JOBID}/output/download/tapisjob.out --output-dir \$i
+  curl -s -H "X-Tapis-Token: \$JWT" -O $BASE_URL/v3/jobs/\${JOBID}/output/download/tapisjob.sh --output-dir \$i
+done
+
+EOF
+chmod u+x getoutput
